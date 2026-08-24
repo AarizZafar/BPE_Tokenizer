@@ -89,6 +89,13 @@ class RegexTokenizer(Tokenizer):
         self.merges = merges  # used in encode()
         self.vocab  = vocab   # used in decode()
 
+    def load(self, model_file):
+        super().load(model_file)
+        self.compiled_pattern = re.compile(self.pattern)
+        self.inverse_special_tokens = {
+            idx: token for token, idx in self.special_tokens.items()
+        }
+
     def register_special_tokens(self, special_tokens):
         # special_tokens is a dictionary of str -> int
         # example: {"<|endoftext|>": 100257}
@@ -156,7 +163,7 @@ class RegexTokenizer(Tokenizer):
 
         if verbose:
             print('text_chunk       :', text_chunk)
-            print(f'Bytes original   : {list(s.encode("utf-8"))}')
+            print(f'Bytes original   : {list(text.encode("utf-8"))}')
 
         ids = []
         for chunk in text_chunk:
@@ -165,7 +172,7 @@ class RegexTokenizer(Tokenizer):
             ids.extend(chunk_ids)
         return ids                                            # [257, 46, 259, 60, 124, 101, 110, 100, 111, 102, 116, 101, 120, 116, 124, 62]
 
-    def encode(self, text, allowed_special="none_raise"):
+    def encode(self, text, allowed_special="none_raise", verbose=False):
         '''
         SETUP:
             self.special_tokens = {"<|endoftext|>": 50256, "<|im_start|>": 50257}
@@ -221,7 +228,7 @@ class RegexTokenizer(Tokenizer):
             raise ValueError(f"allowed_special={allowed_special} not understood")
 
         if not special:
-            return self.encode_ordinary(text)  # special is empty dict {} → nothing special to handle - use encode_ordinary
+            return self.encode_ordinary(text,verbose)  # special is empty dict {} → nothing special to handle - use encode_ordinary
 
         special_pattern = "(" + "|".join(re.escape(k) for k in special) + ")"   # build regex pattern from special tokens
         # re.escape("<|endoftext|>") → r"\<\|endoftext\|\>"
@@ -242,7 +249,7 @@ class RegexTokenizer(Tokenizer):
             if part in special:  # "<|endoftext|>" - special token = 50256 | look up its id directly - no BPE needed
                 ids.append(special[part])
             else:                # chunk is plain text, run encode_ordinary on it - "dog" → [257] , "cat" → [259]
-                ids.extend(self.encode_ordinary(part))
+                ids.extend(self.encode_ordinary(part,verbose))
         return ids
 
         # FINAL OUTPUT:

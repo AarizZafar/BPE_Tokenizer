@@ -1,5 +1,4 @@
 from .base import Tokenizer, get_stats, merge
-import time
 import os
 
 class BasicTokenizer(Tokenizer):
@@ -25,12 +24,12 @@ class BasicTokenizer(Tokenizer):
 
         text_bytes = text.encode('utf-8')                   # raw bytes - b'hello'             = b'\x68\x65\x6c\x6c\x6f' 
         ids = list(text_bytes)                              # list of integers in range 0..255 = [104, 101, 108, 108, 111]
-        vocab = {idx: bytes([idx]) for idx in range(256)}   # int : bytes                      = {0: b'\x00', 1: b'\x01', ... . .}
+        vocab = {idx: bytes([idx]) for idx in range(256)}   # int : bytes - 104 : b'h'                     = {0: b'\x00', 1: b'\x01', ... . .}
         merges = {}                                         # (int, int) : int                 = {(104, 101): 256, (32, 116):  257 .... . . }
 
         for i in range(num_merges):
             stats = get_stats(ids)
-            pair  = max(stats, key=stats.get)                # key = use the values to get the max occuring pair number
+            pair  = max(stats, key=stats.get)               # key = use the values to get the max occuring pair number
             idx   = 256 + i
             ids   = merge(ids, pair, idx)
             merges[pair] = idx                              
@@ -49,13 +48,14 @@ class BasicTokenizer(Tokenizer):
         text = text_bytes.decode("utf-8", errors="replace")    # hello
         if verbose:
             print('ids        : ', ids)
-            for idx in ids:
-                print(f'{idx}        :  {list(self.vocab[idx])}')
+            for idx in ids: 
+                if idx in self.vocab and len(self.vocab[idx]) > 1:
+                    print(f'{idx}        :  {list(self.vocab[idx])}')
             print('text_bytes : ',list(text_bytes))
         return text
 
-    def encode(self, text, verbose=False):                      
-        tokens = list(text.encode('utf-8'))
+    def encode(self, text, verbose=False):         # text = hello
+        tokens = list(text.encode('utf-8'))        # list(text.encode('utf-8')) = [104, 101, 108, 108, 111]
 
         while True:
             stats = get_stats(tokens)              # get all pairs and their counts
@@ -72,14 +72,14 @@ class BasicTokenizer(Tokenizer):
 
             if best_pair is None:
                 break
-            idx    = self.merges[best_pair]    
+            idx    = self.merges[best_pair]        # idx = 256
 
             if verbose:             
-                print(f"  best pair {pair} → {idx}")
+                print(f"  best pair    : {str(best_pair):<10} → {idx}")
             
             tokens = merge(tokens, best_pair, idx)
 
-        return tokens
+        return tokens                               # [104, 101, 108, 108, 111] → [256, 108, 108, 111]
 
 if __name__ == "__main__":
 
@@ -98,20 +98,20 @@ if __name__ == "__main__":
     tokenizer.train(text, vocab_size=276, verbose=True)
     print()
 
-    print("=" * 60)
+    # -----------------------------------------------------------------------
+    # encode
+    # -----------------------------------------------------------------------
+    print("-" * 60)
     print("ENCODING:")
     # test_strings = ["hello", "the cat", "hello world", "dog.", "dog!"]
     test_strings = ["hello"]
 
-    # -----------------------------------------------------------------------
-    # encode
-    # -----------------------------------------------------------------------
     for s in test_strings:
         print(f"encode({s!r})")
-        print(f'Bytes original - {list(s.encode("utf-8"))}')
+        print(f'Bytes original : {list(s.encode("utf-8"))}')
         encoded = tokenizer.encode(s, True)
-        print(f"    → {encoded}")
-        print(f"    → {len(s.encode('utf-8'))} bytes → {len(encoded)} bytes")
+        print(f"  encoded      → {encoded}")
+        print(f"               → {len(s.encode('utf-8'))} bytes → {len(encoded)} bytes")
         print()
 
     # -----------------------------------------------------------------------
@@ -154,10 +154,10 @@ if __name__ == "__main__":
 
 
     '''
-        Dirty merges don't happen because ('dog.') was too rare in training to earn a merge slot 
-        and at encode time, anything without a matching merge rule just stays as individual bytes.
+        Dirty merges don't happen because ('dog.') -> (g, .) (BOUNDARY PAIRING PROBLEM)
+        was too rare in training to earn a merge slot and at encode time, anything without 
+        a matching merge rule just stays as individual bytes.
     '''
-
     # -----------------------------------------------------------------------
     # Dirty merge check
     # -----------------------------------------------------------------------
